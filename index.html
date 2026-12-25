@@ -636,7 +636,7 @@ function measure(){
 addEventListener('resize',measure);visualViewport?.addEventListener('resize',measure);
 
 /* ───────── 게임 상태 ───────── */
-const G={i:0,step:0,u:-1,goal:-1,tg:null,used:0,hit:0,miss:0,sec:0,t0:0,combo:0,max:0,bat:100,dead:0,err:false,on:false,wait:false,lastLen:0,m:0,over:false,pts:[]};
+const G={i:0,step:0,u:-1,goal:-1,tg:null,base:'',hit:0,miss:0,sec:0,t0:0,combo:0,max:0,bat:100,dead:0,err:false,on:false,wait:false,lastLen:0,m:0,over:false,pts:[]};
 const scr=s=>{document.body.dataset.s=s;measure()};
 const dlg=(id,mid)=>{document.querySelectorAll('.dlg.on').forEach(d=>d.classList.remove('on'));$('veil').className=id?'on'+(mid?' mid':''):'';if(id){$(id).classList.add('on');$('veil').scrollTop=0}measure()};
 const star='<svg viewBox="0 0 24 24"><path d="M12 2.8l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.6l-5.8 3.1 1.1-6.5L2.6 9.6l6.5-.9z"/></svg>',stars=n=>[1,2,3].map(i=>i<=n?star.replace('<svg','<svg class="on"'):star).join('');
@@ -646,8 +646,8 @@ function openStage(i){G.i=i;G.on=false;G.over=false;const s=STAGES[i];clearTags(
  G.pts=[[-12.6,0,13.4],...isl[i].n];if([1,3,4,11].includes(i))G.pts[0]=[-12.4,[0,.55,0,.75,.85][i]||0,12];if(i===11)G.pts[0]=[-13.6,0,13.4];
  G.u=G.goal=0;place();$('ih').textContent=s.n+' 섬';$('iz').textContent=ZONES[s.z].n;$('iz').style.background=ZONES[s.z].tag;$('ip').textContent=s.d;$('ik').textContent=`부품 ${s.w.length}개를 찾고, 정리 문장과 초성 퀴즈까지 풀면 완료!`;
  scr('intro');dlg('intro');C.yaw=0;$('igo').focus({preventScroll:true})}
-function begin(){const s=STAGES[G.i];Object.assign(G,{step:0,u:0,goal:0,used:0,hit:0,miss:0,sec:0,t0:0,combo:0,max:0,bat:100,dead:0,on:true,wait:false,over:false,seg:0});clearTags(G.i);
- $('ime').value='';$('sname').textContent=s.n;$('szone').textContent=ZONES[s.z].n;$('batc').hidden=!save.mode;
+function begin(){const s=STAGES[G.i];Object.assign(G,{step:0,u:0,goal:0,base:'',hit:0,miss:0,sec:0,t0:0,combo:0,max:0,bat:100,dead:0,on:true,wait:false,over:false,seg:0});clearTags(G.i);
+ clearTimeout(delT);$('ime').value='';$('sname').textContent=s.n;$('szone').textContent=ZONES[s.z].n;$('batc').hidden=!save.mode;
  $('dots').innerHTML='<i></i>'.repeat(s.w.length+2);scr('play');dlg();$('ime').focus({preventScroll:true});next();stats();fx('ui')}
 function next(){const s=STAGES[G.i],n=s.w.length,j=G.step;let t,lab,d;
  if(j<n){[t,d]=s.w[j];lab='부품 '+(j+1)}else if(j===n){t=s.s;lab='정리 문장';d='배운 내용을 한 문장으로 입력해요'}else{t=s.q[1];lab='초성 퀴즈';d=s.q[0]}
@@ -660,18 +660,24 @@ function draw(ks){const g=G.tg;let m=0;while(m<ks.length&&m<g.k.length&&(ks[m]==
  let a=0,out='';const len=Math.min(ks.length,60);while(a<len){let b=a;const f=!!g.asc[a];while(b<len&&!!g.asc[b]===f)b++;const p=ks.slice(a,b).join('');out+=f?p.toUpperCase():compose(p);a=b}
  $('echo').textContent=out;G.shown={m,bad:ks.length>m};const el=G.el;let now=false;
  g.cs.forEach((c,i)=>{if(c===' ')return;const done=g.end[i]<=m,cur=!done&&!now;if(cur)now=true;const cl=done?'ok':cur?(ks.length>m?'bad':'now'):'';if(el[i].className!==cl)el[i].className=cl;if(G.quiz&&done)el[i].textContent=c});return m}
+/* 아이폰·아이패드 한글 자판은 글쇠를 누를 때마다 마지막 글자를 지웠다가 다시 넣습니다.
+   지우기 신호는 잠깐 기다렸다가, 바로 이어지는 입력이 없을 때만 진짜 지우기로 처리합니다. */
+let delT=0;const touch=coarse||navigator.maxTouchPoints>0;
+function onInput(e){clearTimeout(delT);if(touch&&!e.isComposing&&/^delete/.test(e.inputType||''))delT=setTimeout(onType,70);else onType()}
 function onType(){
- if(!G.on||G.wait)return;const v=$('ime').value;let all=[...keyStr(v)];if(all.length<G.used)G.used=all.length;
- let ks=all.slice(G.used),grew=ks.length>G.lastLen;
+ if(!G.on||G.wait)return;const v=$('ime').value,str=keyStr(v);
+ /* base: 이미 끝낸 단어들의 글쇠. 겹치는 앞부분만 건너뛰어 끝낸 글자가 다음 단어에 남지 않게 함 */
+ let c0=0;while(c0<G.base.length&&str[c0]===G.base[c0])c0++;G.base=G.base.slice(0,c0);
+ let all=[...str],ks=all.slice(c0),grew=ks.length>G.lastLen;
  if(grew){if(!G.t0)G.t0=performance.now();fx('key',ks.length);if(G.i===0){const c=ks[ks.length-1],o=kb[c]||kb[c?.toLowerCase()];if(o)poke(o,'press')}}
  for(;;){const g=G.tg,m=draw(ks),full=m===g.k.length;
   /* 천지인·나랏글처럼 조합 중간 모양이 다른 자판은 마지막 글자를 오타로 세지 않음 */
-  let bad=ks.length>m&&!full;if(bad&&coarse){const c=[...keyStr([...v].slice(0,-1).join(''))].slice(G.used);bad=c.some((x,i)=>x!==g.k[i]&&!(g.asc[i]&&x.toLowerCase()===g.k[i]))}
+  let bad=ks.length>m&&!full;if(bad&&coarse){const c=[...keyStr([...v].slice(0,-1).join(''))].slice(G.base.length);bad=c.some((x,i)=>x!==g.k[i]&&!(g.asc[i]&&x.toLowerCase()===g.k[i]))}
   if(bad&&!G.err&&grew){G.err=true;G.miss++;G.combo=0;G.bat=Math.max(0,G.bat-3);fx('bad');mood2('oops',.7)}
   if(!bad)G.err=false;G.m=m;G.lastLen=ks.length;
   if(G.step<STAGES[G.i].w.length)G.goal=Math.max(G.goal,G.step+m/g.k.length);
   if(!full)break;
-  G.hit+=g.k.length;G.sec+=Math.max(.15,(performance.now()-(G.t0||performance.now()))/1000);G.used+=g.k.length;ks=ks.slice(g.k.length);
+  G.hit+=g.k.length;G.sec+=Math.max(.15,(performance.now()-(G.t0||performance.now()))/1000);G.base+=ks.slice(0,g.k.length).join('');ks=ks.slice(g.k.length);
   G.combo++;G.max=Math.max(G.max,G.combo);G.bat=Math.min(100,G.bat+14);fx('word',G.combo-1);mood2('joy',1);
   if(G.combo%5===0){const c=$('combo');c.textContent=G.combo+' 콤보!';c.classList.remove('show');void c.offsetWidth;c.classList.add('show')}
   G.step++;stats();if(G.step>=STAGES[G.i].w.length+2){finish();break}
@@ -721,9 +727,9 @@ click('bfull',()=>{const p=document.fullscreenElement?document.exitFullscreen():
 const refocus=()=>{if(document.body.dataset.s==='play'&&!paused())$('ime').focus({preventScroll:true})};
 click('ccopy',async()=>{const c=certData(),t=`[영현T의 컴퓨팅시스템 타이핑월드]\n이름: ${c.name}\n날짜: ${c.d}\n탐험한 섬: ${c.n}/12, 별: ${c.st}/36\n평균 ${c.cpm}타/분, 정확도 ${c.acc}%\n`+Object.entries(save.best).map(([i,b])=>`${STAGES[i].n}: ${b.cpm}타, ${b.acc}%, 별 ${b.st}`).join('\n');
  try{await navigator.clipboard.writeText(t);$('ccopy').textContent='복사했어요'}catch(e){$('ccopy').textContent='복사가 막혀 있어요. 화면을 캡처해 주세요'}});
-const ime=$('ime');ime.addEventListener('input',onType);
+const ime=$('ime');ime.addEventListener('input',onInput);
 ime.addEventListener('focus',()=>setTimeout(measure,350));ime.addEventListener('blur',()=>setTimeout(measure,200));
-for(const e of['select','click'])ime.addEventListener(e,()=>{const n=ime.value.length;if(ime.selectionStart!==n||ime.selectionEnd!==n)ime.setSelectionRange(n,n)});
+ime.addEventListener('click',()=>{const n=ime.value.length;if(ime.selectionStart!==n||ime.selectionEnd!==n)ime.setSelectionRange(n,n)});
 ime.addEventListener('paste',e=>e.preventDefault());ime.addEventListener('drop',e=>e.preventDefault());
 ime.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowUp','Home','ArrowRight','ArrowDown','End','Tab'].includes(e.key))e.preventDefault()});
 $('panel').addEventListener('pointerdown',e=>{if(e.target!==ime){e.preventDefault();refocus()}});$('panel').addEventListener('click',refocus);
